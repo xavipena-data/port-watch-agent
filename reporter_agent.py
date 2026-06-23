@@ -60,50 +60,86 @@ def _median(values: list[float]) -> float:
 
 
 async def get_current_port_status(lat: float = PORT_LAT, lon: float = PORT_LON, radius_km: float = PORT_RADIUS_KM) -> str:
-    """Get the live port traffic snapshot, congestion status, and individual vessel list.
-
-    Connects to the MCP server, calls get_port_traffic_summary AND
-    get_vessels_in_area, classifies the current congestion level against
-    the historical median baseline, and returns a JSON string with the result
-    including the full vessel list for the dashboard map.
-
-    Args:
-        lat: Latitude of the port center.
-        lon: Longitude of the port center.
-        radius_km: Search radius in kilometers.
-    """
+    """Get the live port traffic snapshot, congestion status, and individual vessel list."""
     import asyncio
+    import math
 
-    server_params = StdioServerParameters(
-        command="python", args=[str(MCP_SERVER_PATH)]
-    )
-    async with stdio_client(server_params) as (read, write):
-        async with ClientSession(read, write) as session:
-            await session.initialize()
-            # The MCP server's background AISstream subscriber needs a few
-            # seconds to connect and receive the first vessel reports before
-            # the in-memory cache has anything useful to query.
-            await asyncio.sleep(30)
-            result_summary = await session.call_tool(
-                "get_port_traffic_summary",
-                {"lat": lat, "lon": lon, "radius_km": radius_km},
-            )
-            summary = json.loads(result_summary.content[0].text)
+    # ── Check fallback state ───────────────────────────────────────────────
+    fallback_state_path = SCRIPT_DIR / "reports" / "fallback_state.json"
+    fallback_vessels_path = SCRIPT_DIR / "fallback_vessels.json"
+    fallback_mode = False
+    fallback_timestamp = ""
 
-            result_vessels = await session.call_tool(
-                "get_vessels_in_area",
-                {"lat": lat, "lon": lon, "radius_km": radius_km},
-            )
-            vessels_raw = json.loads(result_vessels.content[0].text)
+    if fallback_state_path.exists():
+        try:
+            with open(fallback_state_path, "r") as f:
+                state = json.load(f)
+            if state.get("fallback_mode") and fallback_vessels_path.exists():
+                fallback_mode = True
+                fallback_timestamp = state.get("fallback_timestamp", "")
+        except Exception:
+            pass
 
-    total = summary.get("total_vessels", 0)
-    anchored = summary.get("anchored_vessels", 0)
+    if fallback_mode:
+        print("[Port Watch] Fallback mode active — loading cached vessel data...")
+        with open(fallback_vessels_path, "r") as f:
+            fallback_list = json.load(f)
+
+        def haversine(lat1, lon1, lat2, lon2):
+            r = 6371.0
+            phi1, phi2 = math.radians(lat1), math.radians(lat2)
+            dphi = math.radians(lat2 - lat1)
+            dlam = math.radians(lon2 - lon1)
+            a = math.sin(dphi/2)**2 + math.cos(phi1)*math.cos(phi2)*math.sin(dlam/2)**2
+            return r * 2 * math.asin(math.sqrt(a))
+
+        vessels_raw = []
+        for v in fallback_list:
+            dist = haversine(lat, lon, v["latitude"], v["longitude"])
+            if dist <= radius_km:
+                v_copy = v.copy()
+                v_copy["distance_km"] = round(dist, 3)
+                vessels_raw.append(v_copy)
+
+        total = len(vessels_raw)
+        anchored = sum(
+            1 for v in vessels_raw
+            if "anchor" in v.get("nav_status", "").lower()
+            or "moored" in v.get("nav_status", "").lower()
+            or v.get("speed_knots", 0) <= 0.5
+        )
+        moving = total - anchored
+
+    else:
+        # ── Live mode: connect to MCP subprocess ──────────────────────────
+        server_params = StdioServerParameters(
+            command="python", args=[str(MCP_SERVER_PATH)]
+        )
+        async with stdio_client(server_params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                await asyncio.sleep(30)
+                result_summary = await session.call_tool(
+                    "get_port_traffic_summary",
+                    {"lat": lat, "lon": lon, "radius_km": radius_km},
+                )
+                summary = json.loads(result_summary.content[0].text)
+
+                result_vessels = await session.call_tool(
+                    "get_vessels_in_area",
+                    {"lat": lat, "lon": lon, "radius_km": radius_km},
+                )
+                vessels_raw = json.loads(result_vessels.content[0].text)
+
+        total = summary.get("total_vessels", 0)
+        anchored = summary.get("anchored_vessels", 0)
+        moving = summary.get("moving_vessels", 0)
+
     current_ratio = anchored / total if total > 0 else 0.0
 
     history = _load_history()
     all_ratios = [s["anchored_ratio"] for s in history if "anchored_ratio" in s]
     baseline = _median(all_ratios) if all_ratios else current_ratio
-
     delta_pct = ((current_ratio - baseline) / baseline * 100) if baseline > 0 else 0.0
 
     if delta_pct > 60:
@@ -113,11 +149,10 @@ async def get_current_port_status(lat: float = PORT_LAT, lon: float = PORT_LON, 
     else:
         status = "normal"
 
-    # Append this sample to history so the Predictor/Analyst stay in sync.
     sample = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "total_vessels": total,
-        "moving_vessels": summary.get("moving_vessels", 0),
+        "moving_vessels": moving,
         "anchored_vessels": anchored,
         "anchored_ratio": round(current_ratio, 4),
     }
@@ -125,7 +160,6 @@ async def get_current_port_status(lat: float = PORT_LAT, lon: float = PORT_LON, 
     with open(HISTORY_FILE, "w") as f:
         json.dump(history, f, indent=2)
 
-    # Build enriched vessel list for the dashboard map
     vessels_for_map = []
     for v in vessels_raw:
         speed = v.get("speed_knots", 0)
@@ -145,13 +179,15 @@ async def get_current_port_status(lat: float = PORT_LAT, lon: float = PORT_LON, 
 
     return json.dumps({
         "total_vessels": total,
-        "moving_vessels": summary.get("moving_vessels", 0),
+        "moving_vessels": moving,
         "anchored_vessels": anchored,
         "anchored_ratio": round(current_ratio, 4),
         "median_baseline": round(baseline, 4),
         "delta_pct": round(delta_pct, 2),
         "congestion_status": status,
         "timestamp": sample["timestamp"],
+        "fallback_mode": fallback_mode,
+        "fallback_timestamp": fallback_timestamp,
         "vessels": vessels_for_map,
     })
 
@@ -316,6 +352,8 @@ async def generate_report(port_name: str = "Barcelona") -> str:
         "minutes_to_high": trend_data.get("minutes_to_high"),
         "projection": trend_data.get("projection", ""),
         "vessels": status_data.get("vessels", []),
+        "fallback_mode": status_data.get("fallback_mode", False),
+        "fallback_timestamp": status_data.get("fallback_timestamp", ""),
         "summary": report_text,
     }
 

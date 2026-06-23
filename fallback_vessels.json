@@ -1,0 +1,112 @@
+[
+    {
+        "mmsi": 211435000,
+        "name": "MSC BARCELONA",
+        "latitude": 41.3478,
+        "longitude": 2.1687,
+        "speed_knots": 0.1,
+        "course": 0.0,
+        "heading": 511,
+        "nav_status": "Moored",
+        "last_updated": "2026-06-21T10:25:39+00:00"
+    },
+    {
+        "mmsi": 229334000,
+        "name": "COSTA DIADEMA",
+        "latitude": 41.3512,
+        "longitude": 2.1723,
+        "speed_knots": 0.0,
+        "course": 0.0,
+        "heading": 185,
+        "nav_status": "Moored",
+        "last_updated": "2026-06-21T10:25:39+00:00"
+    },
+    {
+        "mmsi": 538006789,
+        "name": "EVER GIVEN BCN",
+        "latitude": 41.3445,
+        "longitude": 2.1756,
+        "speed_knots": 0.0,
+        "course": 0.0,
+        "heading": 270,
+        "nav_status": "At anchor",
+        "last_updated": "2026-06-21T10:25:39+00:00"
+    },
+    {
+        "mmsi": 636019876,
+        "name": "ATLANTIC TRADER",
+        "latitude": 41.3389,
+        "longitude": 2.1634,
+        "speed_knots": 3.2,
+        "course": 112.0,
+        "heading": 110,
+        "nav_status": "Under way using engine",
+        "last_updated": "2026-06-21T10:25:39+00:00"
+    },
+    {
+        "mmsi": 247302400,
+        "name": "GRIMALDI LINES",
+        "latitude": 41.3521,
+        "longitude": 2.1801,
+        "speed_knots": 0.0,
+        "course": 0.0,
+        "heading": 90,
+        "nav_status": "Moored",
+        "last_updated": "2026-06-21T10:25:39+00:00"
+    },
+    {
+        "mmsi": 255805760,
+        "name": "AIDA BELLA",
+        "latitude": 41.3467,
+        "longitude": 2.1712,
+        "speed_knots": 0.2,
+        "course": 5.0,
+        "heading": 511,
+        "nav_status": "Moored",
+        "last_updated": "2026-06-21T10:25:39+00:00"
+    },
+    {
+        "mmsi": 304010417,
+        "name": "MARE NOSTRUM",
+        "latitude": 41.3398,
+        "longitude": 2.1589,
+        "speed_knots": 6.8,
+        "course": 245.0,
+        "heading": 243,
+        "nav_status": "Under way using engine",
+        "last_updated": "2026-06-21T10:25:39+00:00"
+    },
+    {
+        "mmsi": 215467000,
+        "name": "GENIUS STAR XI",
+        "latitude": 41.3556,
+        "longitude": 2.1834,
+        "speed_knots": 0.0,
+        "course": 0.0,
+        "heading": 180,
+        "nav_status": "At anchor",
+        "last_updated": "2026-06-21T10:25:39+00:00"
+    },
+    {
+        "mmsi": 477307900,
+        "name": "COSCO BARCELONA",
+        "latitude": 41.3423,
+        "longitude": 2.1698,
+        "speed_knots": 0.1,
+        "course": 0.0,
+        "heading": 511,
+        "nav_status": "Moored",
+        "last_updated": "2026-06-21T10:25:39+00:00"
+    },
+    {
+        "mmsi": 319044700,
+        "name": "HARMONY OF SEAS",
+        "latitude": 41.3489,
+        "longitude": 2.1745,
+        "speed_knots": 0.0,
+        "course": 0.0,
+        "heading": 95,
+        "nav_status": "Moored",
+        "last_updated": "2026-06-21T10:25:39+00:00"
+    }
+]

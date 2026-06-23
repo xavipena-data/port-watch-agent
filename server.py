@@ -96,11 +96,25 @@ def generate():
 
 @app.route("/status")
 def status():
-    """Health check — returns the current latest_data.json if it exists."""
+    """Health check — returns the current latest_data.json plus fallback state."""
     data_path = REPORTS_DIR / "latest_data.json"
+    fallback_path = REPORTS_DIR / "fallback_state.json"
+
     if data_path.exists():
         with open(data_path, "r") as f:
-            return jsonify(json.load(f))
+            result = json.load(f)
+
+        if fallback_path.exists():
+            with open(fallback_path, "r") as f:
+                fallback = json.load(f)
+            result["fallback_mode"] = fallback.get("fallback_mode", False)
+            result["fallback_timestamp"] = fallback.get("fallback_timestamp", "")
+        else:
+            result["fallback_mode"] = False
+            result["fallback_timestamp"] = ""
+
+        return jsonify(result)
+
     return jsonify({"status": "no data yet — run /generate first"}), 404
 
 
