@@ -1,0 +1,5 @@
+.env
+__pycache__/
+*.pyc
+traffic_history.json
+reports/

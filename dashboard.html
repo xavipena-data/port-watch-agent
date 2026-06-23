@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Port Watch Agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+  :root {
+    --yellow: #F5C518;
+    --black: #0D0D0D;
+    --gray: #8C8C8C;
+    --gray-light: #E5E5E5;
+    --gray-mid: #3A3A3A;
+    --white: #FFFFFF;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --bg: #F8F8F8;
+    --card: #FFFFFF;
+    --border: #E5E5E5;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    background: var(--bg);
+    color: var(--black);
+    min-height: 100vh;
+  }
+
+  header {
+    background: var(--black);
+    padding: 20px 32px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .brand {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--white);
+    letter-spacing: -0.02em;
+  }
+  .brand span { color: var(--yellow); }
+
+  .header-controls {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  select, .radius-btn {
+    background: #1A1A1A;
+    border: 1px solid var(--gray-mid);
+    color: var(--white);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-family: 'Inter', sans-serif;
+    cursor: pointer;
+    transition: border-color 0.2s;
+  }
+  select:hover, .radius-btn:hover { border-color: var(--yellow); }
+
+  .generate-btn {
+    background: var(--yellow);
+    border: none;
+    color: var(--black);
+    border-radius: 8px;
+    padding: 8px 18px;
+    font-size: 14px;
+    font-weight: 500;
+    font-family: 'Space Grotesk', sans-serif;
+    cursor: pointer;
+    transition: opacity 0.2s;
+    white-space: nowrap;
+  }
+  .generate-btn:hover { opacity: 0.85; }
+  .generate-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .status-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 20px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    font-family: 'Space Grotesk', sans-serif;
+  }
+  .status-badge .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .status-normal   { background: rgba(245,197,24,0.12); color: var(--yellow); }
+  .status-normal .dot { background: var(--yellow); }
+  .status-elevated { background: rgba(245,158,11,0.15); color: var(--amber); }
+  .status-elevated .dot { background: var(--amber); }
+  .status-high     { background: rgba(239,68,68,0.15); color: var(--red); }
+  .status-high .dot { background: var(--red); }
+
+  /* Loading overlay */
+  #loading-bar {
+    height: 3px;
+    background: var(--yellow);
+    width: 0%;
+    transition: width 0.3s ease;
+    position: fixed;
+    top: 0; left: 0;
+    z-index: 9999;
+  }
+
+  #loading-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(13,13,13,0.6);
+    z-index: 9998;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+  }
+  #loading-overlay.active { display: flex; }
+
+  .loading-card {
+    background: var(--white);
+    border-radius: 16px;
+    padding: 32px 40px;
+    text-align: center;
+    max-width: 320px;
+  }
+  .loading-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .loading-sub {
+    font-size: 13px;
+    color: var(--gray);
+    line-height: 1.6;
+  }
+  .spinner {
+    width: 36px; height: 36px;
+    border: 3px solid var(--gray-light);
+    border-top-color: var(--yellow);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto 16px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  main {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 28px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+
+  .kpi-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    text-align: center;
+  }
+  .kpi-label { font-size: 13px; color: var(--gray); margin-bottom: 6px; }
+  .kpi-value {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 32px;
+    font-weight: 700;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+  }
+
+  .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 14px;
+  }
+
+  .card-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .card-subtitle { font-size: 13px; color: var(--gray); }
+
+  .occupancy-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .occupancy-pct {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 32px;
+    font-weight: 700;
+    min-width: 80px;
+  }
+  .bar-track {
+    flex: 1; height: 10px;
+    background: var(--gray-light);
+    border-radius: 5px;
+    position: relative;
+    overflow: hidden;
+  }
+  .bar-baseline {
+    position: absolute; left: 0; top: 0;
+    height: 100%;
+    background: #D0D0D0;
+    border-radius: 5px;
+  }
+  .bar-current {
+    position: absolute; left: 0; top: 0;
+    height: 100%;
+    background: var(--yellow);
+    border-radius: 5px;
+    transition: width 0.6s ease;
+  }
+  .delta { font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .delta-good { color: var(--green); }
+  .delta-bad  { color: var(--red); }
+
+  .trend-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .trend-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    text-align: center;
+  }
+  .trend-label { font-size: 13px; color: var(--gray); margin-bottom: 6px; }
+  .trend-value { font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 500; }
+  .trend-good    { color: var(--green); }
+  .trend-bad     { color: var(--red); }
+  .trend-neutral { color: var(--gray); }
+
+  .map-legend {
+    display: flex;
+    gap: 16px;
+    font-size: 12px;
+    color: var(--gray);
+  }
+  .legend-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+    margin-right: 4px;
+  }
+  #port-map {
+    width: 100%; height: 320px;
+    border-radius: 10px;
+    margin-top: 12px;
+    background: #E8EEF2;
+  }
+  .map-hint { font-size: 11px; color: var(--gray); text-align: center; margin-top: 8px; }
+
+  .summary-text { font-size: 14px; color: var(--gray); line-height: 1.8; }
+
+  footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--gray);
+    padding: 0 4px;
+  }
+
+  /* Vessel popup */
+  .vp { font-family: 'Inter', sans-serif; min-width: 210px; }
+  .vp-name { font-family: 'Space Grotesk', sans-serif; font-size: 14px; font-weight: 700; margin: 0 0 8px; color: var(--black); border-bottom: 2px solid var(--yellow); padding-bottom: 6px; }
+  .vp-row { display: flex; justify-content: space-between; font-size: 12px; margin: 3px 0; }
+  .vp-lbl { color: var(--gray); }
+  .vp-val { font-weight: 500; }
+  .vp-foot { margin-top: 6px; font-size: 11px; color: var(--gray); border-top: 1px solid var(--gray-light); padding-top: 6px; }
+
+  @media (max-width: 600px) {
+    .kpi-grid { grid-template-columns: 1fr 1fr; }
+    .trend-grid { grid-template-columns: 1fr; }
+    header { padding: 16px 20px; }
+    main { padding: 20px 16px; }
+    .generate-btn { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div id="loading-bar"></div>
+
+<div id="loading-overlay">
+  <div class="loading-card">
+    <div class="spinner"></div>
+    <p class="loading-title">Generating report...</p>
+    <p class="loading-sub" id="loading-msg">Connecting to AISstream and collecting live vessel data. This takes about 20 seconds.</p>
+  </div>
+</div>
+
+<header>
+  <span class="brand">port<span>watch</span> agent</span>
+  <div class="header-controls">
+    <select id="port-select">
+      <optgroup label="Mediterranean">
+        <option value="barcelona|41.35|2.175" selected>Port of Barcelona, Spain</option>
+        <option value="palamos|41.844|3.131">Port of Palamós, Spain</option>
+        <option value="valencia|39.45|0.32">Port of Valencia, Spain</option>
+        <option value="marseille|43.30|5.37">Port of Marseille, France</option>
+        <option value="genoa|44.40|8.92">Port of Genoa, Italy</option>
+        <option value="piraeus|37.94|23.64">Port of Piraeus, Greece</option>
+      </optgroup>
+      <optgroup label="Major world hubs">
+        <option value="rotterdam|51.89|4.48">Port of Rotterdam, Netherlands</option>
+        <option value="singapore|1.26|103.82">Port of Singapore</option>
+        <option value="shanghai|31.23|121.47">Port of Shanghai, China</option>
+        <option value="losangeles|33.73|-118.26">Port of Los Angeles, USA</option>
+      </optgroup>
+      <option value="other">Other — search by name...</option>
+    </select>
+    <button class="radius-btn" id="radius-btn" onclick="cycleRadius()">7 km</button>
+    <button class="generate-btn" id="generate-btn" onclick="generateReport()">▶ Generate report</button>
+    <div class="status-badge status-normal" id="status-badge">
+      <span class="dot"></span>
+      <span id="status-text">Normal</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Total vessels</div>
+      <div class="kpi-value" id="kpi-total">—</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">In transit</div>
+      <div class="kpi-value" id="kpi-moving">—</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Anchored</div>
+      <div class="kpi-value" id="kpi-anchored">—</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Anchorage occupancy</span>
+      <span class="card-subtitle" id="baseline-label">vs — baseline</span>
+    </div>
+    <div class="occupancy-row">
+      <span class="occupancy-pct" id="occ-pct">—</span>
+      <div class="bar-track">
+        <div class="bar-baseline" id="bar-baseline" style="width:0%"></div>
+        <div class="bar-current"  id="bar-current"  style="width:0%"></div>
+      </div>
+      <span class="delta" id="delta-pct">—</span>
+    </div>
+  </div>
+
+  <div class="trend-grid">
+    <div class="trend-card">
+      <div class="trend-label">Trend</div>
+      <div class="trend-value" id="trend-dir">—</div>
+    </div>
+    <div class="trend-card">
+      <div class="trend-label">Congestion outlook</div>
+      <div class="trend-value" id="trend-outlook">—</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Live vessel positions</span>
+      <div class="map-legend">
+        <span><span class="legend-dot" style="background:#F5C518"></span>Moving</span>
+        <span><span class="legend-dot" style="background:#8C8C8C"></span>Anchored</span>
+      </div>
+    </div>
+    <div id="port-map"></div>
+    <p class="map-hint">Click on any vessel to see full details</p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Executive summary</span>
+    </div>
+    <p class="summary-text" id="summary-text">Select a port and click "Generate report" to load live data.</p>
+  </div>
+
+  <footer>
+    <span id="footer-time">—</span>
+    <span>Port Watch Agent · ADK + MCP + Gemini</span>
+  </footer>
+</main>
+
+<script>
+// ── Port registry ──────────────────────────────────────────────────────────
+const PORT_COORDS = {
+  barcelona:  { lat: 41.35,  lon: 2.175   },
+  palamos:    { lat: 41.844, lon: 3.131   },
+  valencia:   { lat: 39.45,  lon: 0.32    },
+  marseille:  { lat: 43.30,  lon: 5.37    },
+  genoa:      { lat: 44.40,  lon: 8.92    },
+  piraeus:    { lat: 37.94,  lon: 23.64   },
+  rotterdam:  { lat: 51.89,  lon: 4.48    },
+  singapore:  { lat: 1.26,   lon: 103.82  },
+  shanghai:   { lat: 31.23,  lon: 121.47  },
+  losangeles: { lat: 33.73,  lon: -118.26 },
+};
+
+// ── Radius ─────────────────────────────────────────────────────────────────
+const RADII = [3, 5, 7, 10, 15, 25];
+let radiusIdx = 2;
+function cycleRadius() {
+  radiusIdx = (radiusIdx + 1) % RADII.length;
+  document.getElementById('radius-btn').textContent = RADII[radiusIdx] + ' km';
+}
+
+// ── Status badge ───────────────────────────────────────────────────────────
+function setStatus(status) {
+  const badge = document.getElementById('status-badge');
+  const text  = document.getElementById('status-text');
+  badge.className = 'status-badge';
+  if (status === 'high_congestion') {
+    badge.classList.add('status-high');
+    text.textContent = 'High congestion';
+  } else if (status === 'elevated_congestion') {
+    badge.classList.add('status-elevated');
+    text.textContent = 'Elevated';
+  } else {
+    badge.classList.add('status-normal');
+    text.textContent = 'Normal';
+  }
+}
+
+// ── Map ────────────────────────────────────────────────────────────────────
+let map = null;
+let markersLayer = null;
+
+function initMap(lat, lon) {
+  if (map) { map.remove(); map = null; }
+  map = L.map('port-map', { zoomControl: true, attributionControl: false })
+          .setView([lat, lon], 12);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+  markersLayer = L.layerGroup().addTo(map);
+}
+
+function formatTime(iso) {
+  try { return new Date(iso).toUTCString().slice(5, 22) + ' UTC'; }
+  catch { return iso; }
+}
+
+function headingLabel(h) { return (!h || h === 511) ? 'N/A' : h + '°'; }
+
+function popupHtml(v) {
+  return `<div class="vp">
+    <p class="vp-name">${v.name || 'Unknown vessel'}</p>
+    <div class="vp-row"><span class="vp-lbl">Status</span><span class="vp-val">${v.nav_status || '—'}</span></div>
+    <div class="vp-row"><span class="vp-lbl">Speed</span><span class="vp-val">${v.speed_knots ?? '—'} kn</span></div>
+    <div class="vp-row"><span class="vp-lbl">Course</span><span class="vp-val">${v.course ?? '—'}°</span></div>
+    <div class="vp-row"><span class="vp-lbl">Heading</span><span class="vp-val">${headingLabel(v.heading)}</span></div>
+    <div class="vp-row"><span class="vp-lbl">MMSI</span><span class="vp-val">${v.mmsi || '—'}</span></div>
+    <div class="vp-row"><span class="vp-lbl">Distance</span><span class="vp-val">${v.distance_km ?? '—'} km</span></div>
+    <p class="vp-foot">Last seen: ${formatTime(v.last_updated)}</p>
+  </div>`;
+}
+
+function plotVessels(vessels) {
+  if (!markersLayer) return;
+  markersLayer.clearLayers();
+  if (!vessels || vessels.length === 0) return;
+  vessels.forEach(v => {
+    if (!v.lat || !v.lon) return;
+    L.circleMarker([v.lat, v.lon], {
+      radius: 7,
+      color: '#fff',
+      weight: 1.5,
+      fillColor: v.moving ? '#F5C518' : '#8C8C8C',
+      fillOpacity: 1,
+    }).bindPopup(popupHtml(v), { maxWidth: 260 }).addTo(markersLayer);
+  });
+}
+
+// ── Trend ──────────────────────────────────────────────────────────────────
+function renderTrend(dir, minutesToElevated) {
+  const el = document.getElementById('trend-dir');
+  const ol = document.getElementById('trend-outlook');
+  const arrows  = { increasing: '↗', decreasing: '↘', stable: '→' };
+  const classes  = { increasing: 'trend-bad', decreasing: 'trend-good', stable: 'trend-neutral' };
+  el.textContent = (arrows[dir] || '→') + ' ' + (dir ? dir.charAt(0).toUpperCase() + dir.slice(1) : '—');
+  el.className   = 'trend-value ' + (classes[dir] || 'trend-neutral');
+  if (dir === 'increasing' && minutesToElevated != null) {
+    ol.textContent = `⚠ Elevated in ~${Math.round(minutesToElevated)} min`;
+    ol.className   = 'trend-value trend-bad';
+  } else {
+    ol.textContent = 'No escalation projected';
+    ol.className   = 'trend-value trend-good';
+  }
+}
+
+// ── Render data ────────────────────────────────────────────────────────────
+function renderData(d) {
+  setStatus(d.congestion_status);
+
+  document.getElementById('kpi-total').textContent    = d.total_vessels ?? '—';
+  document.getElementById('kpi-moving').textContent   = d.moving_vessels ?? '—';
+  document.getElementById('kpi-anchored').textContent = d.anchored_vessels ?? '—';
+
+  const pct      = Math.round((d.anchored_ratio ?? 0) * 100);
+  const baseline = Math.round((d.median_baseline ?? 0) * 100);
+  document.getElementById('occ-pct').textContent        = pct + '%';
+  document.getElementById('baseline-label').textContent = `vs ${baseline}% baseline`;
+  document.getElementById('bar-baseline').style.width   = Math.min(baseline, 100) + '%';
+  document.getElementById('bar-current').style.width    = Math.min(pct, 100) + '%';
+
+  const delta   = d.delta_pct ?? 0;
+  const deltaEl = document.getElementById('delta-pct');
+  deltaEl.textContent = (delta >= 0 ? '↑ ' : '↓ ') + Math.abs(delta).toFixed(1) + '%';
+  deltaEl.className   = 'delta ' + (delta > 30 ? 'delta-bad' : 'delta-good');
+
+  renderTrend(d.trend_direction, d.minutes_to_elevated);
+
+  // Map
+  const portKey = document.getElementById('port-select').value.split('|')[0];
+  const coords  = PORT_COORDS[portKey] || { lat: 41.35, lon: 2.175 };
+  initMap(coords.lat, coords.lon);
+  plotVessels(d.vessels);
+
+  // Summary — extract first meaningful paragraph from markdown
+  const md = (d.summary || '').replace(/#{1,4}\s.+\n/g, '').replace(/\*\*/g, '').trim();
+  const firstPara = md.split('\n').find(l => l.trim().length > 40) || md.slice(0, 300);
+  document.getElementById('summary-text').textContent = firstPara || 'No summary available.';
+
+  const ts = d.timestamp ? new Date(d.timestamp).toUTCString().slice(0, 25) + ' UTC' : '—';
+  document.getElementById('footer-time').textContent = 'Updated ' + ts;
+}
+
+// ── Loading UI ─────────────────────────────────────────────────────────────
+function showLoading(portName) {
+  document.getElementById('loading-overlay').classList.add('active');
+  document.getElementById('loading-msg').textContent =
+    `Connecting to AISstream and fetching live data for ${portName}. This takes about 20 seconds.`;
+  document.getElementById('generate-btn').disabled = true;
+
+  // Animate loading bar
+  let w = 0;
+  window._loadingTimer = setInterval(() => {
+    w = Math.min(w + 2, 85);
+    document.getElementById('loading-bar').style.width = w + '%';
+  }, 400);
+}
+
+function hideLoading() {
+  document.getElementById('loading-overlay').classList.remove('active');
+  document.getElementById('generate-btn').disabled = false;
+  document.getElementById('loading-bar').style.width = '100%';
+  clearInterval(window._loadingTimer);
+  setTimeout(() => { document.getElementById('loading-bar').style.width = '0%'; }, 500);
+}
+
+// ── Generate report ────────────────────────────────────────────────────────
+async function generateReport() {
+  const selectEl = document.getElementById('port-select');
+  const val = selectEl.value;
+
+  if (val === 'other') {
+    const name = prompt('Enter port name (e.g. Hong Kong):');
+    if (!name) return;
+    alert(`Custom port geocoding coming soon.\nFor now, add coordinates to .env and run:\npython reporter_agent.py "${name}"`);
+    return;
+  }
+
+  const parts    = val.split('|');
+  const portKey  = parts[0];
+  const lat      = parseFloat(parts[1]);
+  const lon      = parseFloat(parts[2]);
+  const radius   = RADII[radiusIdx];
+  const portName = selectEl.options[selectEl.selectedIndex].text.replace(', Spain','').replace(', France','').replace(', Italy','').replace(', Greece','').replace(', Netherlands','').replace(', USA','').replace(', China','').trim();
+
+  showLoading(portName);
+
+  try {
+    const res = await fetch('http://127.0.0.1:5000/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ port_name: portName, lat, lon, radius_km: radius }),
+    });
+
+    if (!res.ok) throw new Error('Server error: ' + res.status);
+    const json = await res.json();
+
+    if (json.status === 'ok') {
+      renderData(json.data);
+    } else {
+      throw new Error(json.message || 'Unknown error');
+    }
+  } catch (e) {
+    alert('Error generating report: ' + e.message + '\n\nMake sure server.py is running.');
+    console.error(e);
+  } finally {
+    hideLoading();
+  }
+}
+
+// ── Load existing data on startup ──────────────────────────────────────────
+async function loadExisting() {
+  try {
+    const res = await fetch('http://127.0.0.1:5000/reports/latest_data.json?t=' + Date.now());
+    if (!res.ok) return;
+    const d = await res.json();
+    renderData(d);
+  } catch (e) {
+    console.log('No existing data yet.');
+  }
+}
+
+loadExisting();
+</script>
+</body>
+</html>
